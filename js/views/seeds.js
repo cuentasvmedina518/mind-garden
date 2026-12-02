@@ -368,6 +368,7 @@ function renderStandaloneCard(tasks) {
 
 function renderTaskRow(t) {
   const isDone = t.status === 'completada';
+  const isIsolated = Boolean(document.body?.dataset?.onlySection);
   return `
     <div class="task-row ${isDone ? 'completed' : ''}">
       <div class="task-row-main">
@@ -391,8 +392,8 @@ function renderTaskRow(t) {
         ${
           !isDone
             ? `
-              <button type="button" class="btn btn-primary btn-sm" data-task-focus="${t.id}">Iniciar enfoque</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-task-complete="${t.id}">Completar</button>
+              ${isIsolated ? '' : `<button type="button" class="btn btn-primary btn-sm" data-task-focus="${t.id}">Iniciar enfoque</button>`}
+              <button type="button" class="btn ${isIsolated ? 'btn-primary' : 'btn-secondary'} btn-sm" data-task-complete="${t.id}">Completar</button>
             `
             : `<button type="button" class="btn btn-outline btn-sm" data-task-reopen="${t.id}">Reabrir</button>`
         }

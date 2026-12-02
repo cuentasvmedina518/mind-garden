@@ -1242,6 +1242,26 @@ button, input, select, textarea {
   display: none;
 }
 
+/* ---------- Isolated Single-Section Pages (semillas.html / invernadero.html) ---------- */
+.snippet-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--green-dark);
+}
+
+body[data-only-section] .sidebar,
+body[data-only-section] .mobile-nav {
+  display: none !important;
+}
+
+body[data-only-section] .main-column {
+  margin-left: 0 !important;
+  padding-bottom: 0 !important;
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1080px) {
   .gbif-kpi-strip {

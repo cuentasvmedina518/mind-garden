@@ -2371,6 +2371,7 @@ function renderStandaloneCard(tasks) {
 
 function renderTaskRow(t) {
   const isDone = t.status === 'completada';
+  const isIsolated = Boolean(document.body?.dataset?.onlySection);
   return `
     <div class="task-row ${isDone ? 'completed' : ''}">
       <div class="task-row-main">
@@ -2394,8 +2395,8 @@ function renderTaskRow(t) {
         ${
           !isDone
             ? `
-              <button type="button" class="btn btn-primary btn-sm" data-task-focus="${t.id}">Iniciar enfoque</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-task-complete="${t.id}">Completar</button>
+              ${isIsolated ? '' : `<button type="button" class="btn btn-primary btn-sm" data-task-focus="${t.id}">Iniciar enfoque</button>`}
+              <button type="button" class="btn ${isIsolated ? 'btn-primary' : 'btn-secondary'} btn-sm" data-task-complete="${t.id}">Completar</button>
             `
             : `<button type="button" class="btn btn-outline btn-sm" data-task-reopen="${t.id}">Reabrir</button>`
         }
@@ -2854,6 +2855,7 @@ function renderReviewStage(container, navigate, snap) {
   const actualSeconds = session ? session.actual_seconds : snap.elapsedSeconds;
   const plannedSeconds = session ? session.planned_seconds : snap.plannedSeconds;
   const taskAlreadyAnswered = Boolean(session?.task_completed);
+  const isIsolated = Boolean(document.body?.dataset?.onlySection);
 
   container.innerHTML = `
     <div class="section-header">
@@ -2892,7 +2894,7 @@ function renderReviewStage(container, navigate, snap) {
               ${taskAlreadyAnswered ? '✓ Tarea completada' : 'Sí, completar tarea'}
             </button>
             <button type="button" class="btn btn-secondary" id="btn-work-later">Seguir trabajando después</button>
-            <button type="button" class="btn btn-outline" id="btn-back-garden">Volver al jardín</button>
+            ${isIsolated ? '' : '<button type="button" class="btn btn-outline" id="btn-back-garden">Volver al jardín</button>'}
           </div>
         </div>
       </div>
@@ -2916,7 +2918,7 @@ function renderReviewStage(container, navigate, snap) {
         </div>
         <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-new-gh-session">Nueva sesión</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-view-evol">Ver comparativo en Mi evolución</button>
+          ${isIsolated ? '' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-view-evol">Ver comparativo en Mi evolución</button>'}
         </div>
       </div>
     </div>
@@ -2963,7 +2965,11 @@ function renderReviewStage(container, navigate, snap) {
       metadata: { taskCompleted: false },
     });
     timerEngine.clearReview();
-    navigate('semillas');
+    if (isIsolated) {
+      renderGreenhouseView(container, navigate);
+    } else {
+      navigate('semillas');
+    }
   });
 
   container.querySelector('#btn-back-garden')?.addEventListener('click', () => {
@@ -3646,19 +3652,27 @@ function openSettingsModal() {
  */
 const ROUTES = ['jardin', 'semillas', 'invernadero', 'herbario', 'evolucion'];
 
-let currentRoute = parseRouteFromHash();
+function getOnlySection() {
+  const sec = document.body?.dataset?.onlySection || '';
+  return ROUTES.includes(sec) ? sec : null;
+}
+
+let currentRoute = 'jardin';
 let pendingRouteParams = {};
 
 function parseRouteFromHash() {
+  const locked = getOnlySection();
+  if (locked) return locked;
   const hash = (window.location.hash || '').replace(/^#\/?/, '').trim();
   return ROUTES.includes(hash) ? hash : 'jardin';
 }
 
 function navigate(route, params = {}) {
-  const target = ROUTES.includes(route) ? route : 'jardin';
+  const locked = getOnlySection();
+  const target = locked || (ROUTES.includes(route) ? route : 'jardin');
   pendingRouteParams = params || {};
   currentRoute = target;
-  if (window.location.hash !== `#/${target}`) {
+  if (!locked && window.location.hash !== `#/${target}`) {
     window.location.hash = `#/${target}`;
   } else {
     renderApp();
@@ -3738,6 +3752,7 @@ function renderApp() {
 }
 
 function init() {
+  currentRoute = parseRouteFromHash();
   // Navigation clicks
   document.querySelectorAll('[data-route]').forEach((el) => {
     el.addEventListener('click', (e) => {

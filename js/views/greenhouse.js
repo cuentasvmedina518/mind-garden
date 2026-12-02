@@ -456,6 +456,7 @@ function renderReviewStage(container, navigate, snap) {
   const actualSeconds = session ? session.actual_seconds : snap.elapsedSeconds;
   const plannedSeconds = session ? session.planned_seconds : snap.plannedSeconds;
   const taskAlreadyAnswered = Boolean(session?.task_completed);
+  const isIsolated = Boolean(document.body?.dataset?.onlySection);
 
   container.innerHTML = `
     <div class="section-header">
@@ -494,7 +495,7 @@ function renderReviewStage(container, navigate, snap) {
               ${taskAlreadyAnswered ? '✓ Tarea completada' : 'Sí, completar tarea'}
             </button>
             <button type="button" class="btn btn-secondary" id="btn-work-later">Seguir trabajando después</button>
-            <button type="button" class="btn btn-outline" id="btn-back-garden">Volver al jardín</button>
+            ${isIsolated ? '' : '<button type="button" class="btn btn-outline" id="btn-back-garden">Volver al jardín</button>'}
           </div>
         </div>
       </div>
@@ -518,7 +519,7 @@ function renderReviewStage(container, navigate, snap) {
         </div>
         <div style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn btn-outline btn-sm" id="btn-new-gh-session">Nueva sesión</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btn-view-evol">Ver comparativo en Mi evolución</button>
+          ${isIsolated ? '' : '<button type="button" class="btn btn-ghost btn-sm" id="btn-view-evol">Ver comparativo en Mi evolución</button>'}
         </div>
       </div>
     </div>
@@ -565,7 +566,11 @@ function renderReviewStage(container, navigate, snap) {
       metadata: { taskCompleted: false },
     });
     timerEngine.clearReview();
-    navigate('semillas');
+    if (isIsolated) {
+      renderGreenhouseView(container, navigate);
+    } else {
+      navigate('semillas');
+    }
   });
 
   container.querySelector('#btn-back-garden')?.addEventListener('click', () => {

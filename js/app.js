@@ -15,19 +15,27 @@ import { openSettingsModal } from './views/settings-modal.js';
 
 const ROUTES = ['jardin', 'semillas', 'invernadero', 'herbario', 'evolucion'];
 
-let currentRoute = parseRouteFromHash();
+function getOnlySection() {
+  const sec = document.body?.dataset?.onlySection || '';
+  return ROUTES.includes(sec) ? sec : null;
+}
+
+let currentRoute = 'jardin';
 let pendingRouteParams = {};
 
 function parseRouteFromHash() {
+  const locked = getOnlySection();
+  if (locked) return locked;
   const hash = (window.location.hash || '').replace(/^#\/?/, '').trim();
   return ROUTES.includes(hash) ? hash : 'jardin';
 }
 
 export function navigate(route, params = {}) {
-  const target = ROUTES.includes(route) ? route : 'jardin';
+  const locked = getOnlySection();
+  const target = locked || (ROUTES.includes(route) ? route : 'jardin');
   pendingRouteParams = params || {};
   currentRoute = target;
-  if (window.location.hash !== `#/${target}`) {
+  if (!locked && window.location.hash !== `#/${target}`) {
     window.location.hash = `#/${target}`;
   } else {
     renderApp();
@@ -107,6 +115,7 @@ function renderApp() {
 }
 
 function init() {
+  currentRoute = parseRouteFromHash();
   // Navigation clicks
   document.querySelectorAll('[data-route]').forEach((el) => {
     el.addEventListener('click', (e) => {
