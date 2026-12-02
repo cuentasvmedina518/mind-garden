@@ -1262,6 +1262,117 @@ body[data-only-section] .main-column {
   padding-bottom: 0 !important;
 }
 
+/* ---------- Experiment Reports & Design Contrast Panel ---------- */
+.exp-report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 10px;
+}
+
+.exp-kv {
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.exp-kv span {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.exp-kv strong {
+  font-size: 0.94rem;
+  color: var(--text-primary);
+}
+
+.text-green { color: var(--green-dark) !important; }
+.text-error { color: var(--error) !important; }
+
+.exp-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.exp-compare-box {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+}
+
+.exp-compare-box.own {
+  background: #F3F8EE;
+  border-color: rgba(85, 122, 70, 0.35);
+}
+
+.exp-compare-box.others {
+  background: var(--bg-main);
+}
+
+.exp-compare-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  color: var(--green-dark);
+  margin-bottom: 10px;
+}
+
+.exp-compare-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.exp-compare-metrics > div {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.exp-compare-metrics span {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.exp-compare-metrics strong {
+  font-size: 1.05rem;
+  color: var(--green-dark);
+}
+
+.exp-own-row {
+  background: #F4F8EF;
+}
+
+.exp-design-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  font-size: 0.9rem;
+}
+
+.exp-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 760px) {
+  .exp-compare-grid,
+  .exp-design-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1080px) {
   .gbif-kpi-strip {

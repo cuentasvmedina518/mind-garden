@@ -5,6 +5,7 @@
  */
 
 import { store, SNIPPET_VERSION, EXPERIMENT_ID, generateId } from '../store.js';
+import { mountExperimentPanel, refreshRemoteRuns } from './experiment-panel.js';
 import { timerEngine, formatSecondsClock } from '../timer.js';
 import { renderPlantSVG, STAGE_NAMES } from '../svg-plants.js';
 import {
@@ -26,6 +27,7 @@ const ghState = {
   privacyAccepted: false,
   configStartedAtMs: null,
   draftSessionId: null,
+  draftErrors: 0,
   lastReviewData: null,
 };
 
@@ -43,6 +45,17 @@ function ensureDraftSession() {
   }
 }
 
+function appendInvernaderoPanelIfIsolated(container) {
+  if (document.body?.dataset?.onlySection !== 'invernadero') return;
+  let mount = container.querySelector('#gh-experiment-mount');
+  if (!mount) {
+    mount = document.createElement('div');
+    mount.id = 'gh-experiment-mount';
+    container.appendChild(mount);
+  }
+  mountExperimentPanel(mount, 'invernadero');
+}
+
 export function renderGreenhouseView(container, navigate, routeParams = {}) {
   const state = store.getState();
   if (ghState.selectedMinutes === null) {
@@ -58,11 +71,13 @@ export function renderGreenhouseView(container, navigate, routeParams = {}) {
   // If timer is running, paused, or waiting for review, render active stage
   if (timerSnap.status === 'running' || timerSnap.status === 'paused') {
     renderRunningTimerStage(container, navigate, timerSnap);
+    appendInvernaderoPanelIfIsolated(container);
     return;
   }
 
   if (timerSnap.status === 'review') {
     renderReviewStage(container, navigate, timerSnap);
+    appendInvernaderoPanelIfIsolated(container);
     return;
   }
 
@@ -89,9 +104,16 @@ export function renderGreenhouseView(container, navigate, routeParams = {}) {
           Selecciona una tarea pendiente, define la duración de tu sesión y cultiva tu jardín mediante tiempo de concentración real.
         </p>
       </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
         <button type="button" class="btn btn-outline btn-sm" id="btn-gh-instructions">Ver instrucciones</button>
-        <span class="badge badge-green">Participante: ${escapeHtml(state.profile.participant_code)}</span>
+        ${
+          document.body?.dataset?.onlySection === 'invernadero'
+            ? `<label style="display:inline-flex; align-items:center; gap:6px; font-size:0.82rem; font-weight:600; background:var(--surface); padding:5px 10px; border-radius:8px; border:1px solid var(--border);">
+                 Participante:
+                 <input id="gh-participant-code" class="input mono" type="text" maxlength="24" style="width:96px; padding:4px 8px; font-size:0.82rem;" value="${escapeHtml(state.profile.participant_code)}" />
+               </label>`
+            : `<span class="badge badge-green">Participante: ${escapeHtml(state.profile.participant_code)}</span>`
+        }
       </div>
     </div>
 
@@ -208,6 +230,10 @@ export function renderGreenhouseView(container, navigate, routeParams = {}) {
   `;
 
   // Bindings
+  container.querySelector('#gh-participant-code')?.addEventListener('change', (e) => {
+    store.setParticipantCode(e.target.value);
+  });
+
   container.querySelector('#chk-privacy-accept')?.addEventListener('change', (e) => {
     ghState.privacyAccepted = e.target.checked;
   });
@@ -290,6 +316,7 @@ export function renderGreenhouseView(container, navigate, routeParams = {}) {
   container.querySelector('#btn-gh-start')?.addEventListener('click', () => {
     const errEl = container.querySelector('#gh-start-error');
     if (!ghState.privacyAccepted) {
+      ghState.draftErrors += 1;
       errEl.textContent = 'Por favor confirma que leíste el aviso de privacidad antes de iniciar.';
       errEl.classList.remove('hidden');
       if (ghState.draftSessionId) {
@@ -302,6 +329,7 @@ export function renderGreenhouseView(container, navigate, routeParams = {}) {
       return;
     }
     if (!selectedTask) {
+      ghState.draftErrors += 1;
       errEl.textContent = 'Debes seleccionar una tarea pendiente antes de iniciar el temporizador.';
       errEl.classList.remove('hidden');
       if (ghState.draftSessionId) {
@@ -324,11 +352,15 @@ export function renderGreenhouseView(container, navigate, routeParams = {}) {
       plannedMinutes: mins,
       targetSpeciesId: targetSpecies.id,
       configStartedAtMs: ghState.configStartedAtMs,
+      errorCount: ghState.draftErrors,
     });
     ghState.draftSessionId = null;
     ghState.configStartedAtMs = null;
+    ghState.draftErrors = 0;
     renderGreenhouseView(container, navigate);
   });
+
+  appendInvernaderoPanelIfIsolated(container);
 }
 
 function renderRunningTimerStage(container, navigate, snap) {
@@ -415,7 +447,10 @@ function renderRunningTimerStage(container, navigate, snap) {
       (root, close) => {
         root.querySelector('#cancel-abort')?.addEventListener('click', close);
         root.querySelector('#cancel-confirm')?.addEventListener('click', () => {
-          timerEngine.cancel();
+          const cancelledRes = timerEngine.cancel();
+          if (cancelledRes?.session?.id) {
+            store.publishInvernaderoRun(cancelledRes.session.id, 'cancelled');
+          }
           close();
           showToast('Sesión cancelada. No se agregó progreso al jardín.');
           renderGreenhouseView(container, navigate);
@@ -536,6 +571,7 @@ function renderReviewStage(container, navigate, snap) {
 
   container.querySelector('#btn-complete-task-yes')?.addEventListener('click', () => {
     const { unlockedPlants } = store.updateSessionTaskCompletion(timer.sessionId, true);
+    store.publishInvernaderoRun(timer.sessionId, 'completed');
     store.logExperimentEvent({
       session_id: timer.sessionId,
       event_type: 'task_completion_recorded',
@@ -549,12 +585,15 @@ function renderReviewStage(container, navigate, snap) {
     if (unlockedPlants.length > 0) {
       showToast(`¡Tarea completada! Nueva planta desbloqueada: ${unlockedPlants.map((p) => p.name).join(', ')}`);
     } else {
-      showToast('Tarea completada y registrada en tu evolución.');
+      showToast('Tarea completada y registrada en el comparativo.');
     }
     renderGreenhouseView(container, navigate);
+    const mount = container.querySelector('#gh-experiment-mount');
+    if (mount) refreshRemoteRuns(mount, 'invernadero', false);
   });
 
   container.querySelector('#btn-work-later')?.addEventListener('click', () => {
+    store.publishInvernaderoRun(timer.sessionId, 'completed');
     store.logExperimentEvent({
       session_id: timer.sessionId,
       event_type: 'task_completion_recorded',
@@ -568,12 +607,15 @@ function renderReviewStage(container, navigate, snap) {
     timerEngine.clearReview();
     if (isIsolated) {
       renderGreenhouseView(container, navigate);
+      const mount = container.querySelector('#gh-experiment-mount');
+      if (mount) refreshRemoteRuns(mount, 'invernadero', false);
     } else {
       navigate('semillas');
     }
   });
 
   container.querySelector('#btn-back-garden')?.addEventListener('click', () => {
+    store.publishInvernaderoRun(timer.sessionId, 'completed');
     store.logExperimentEvent({
       session_id: timer.sessionId,
       event_type: 'experiment_finished',
@@ -584,6 +626,7 @@ function renderReviewStage(container, navigate, snap) {
   });
 
   container.querySelector('#btn-new-gh-session')?.addEventListener('click', () => {
+    store.publishInvernaderoRun(timer.sessionId, 'completed');
     timerEngine.clearReview();
     renderGreenhouseView(container, navigate);
   });

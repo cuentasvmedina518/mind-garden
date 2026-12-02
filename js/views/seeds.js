@@ -4,6 +4,7 @@
  */
 
 import { store, GOAL_CATEGORIES } from '../store.js';
+import { mountExperimentPanel } from './experiment-panel.js';
 import {
   escapeHtml,
   formatShortDate,
@@ -120,7 +121,12 @@ export function renderSeedsView(container, navigate) {
           </div>
         `
     }
+    ${document.body?.dataset?.onlySection === 'semillas' ? '<div id="seeds-experiment-mount"></div>' : ''}
   `;
+
+  if (document.body?.dataset?.onlySection === 'semillas') {
+    mountExperimentPanel(container.querySelector('#seeds-experiment-mount'), 'semillas');
+  }
 
   // Bindings
   container.querySelector('#btn-new-goal')?.addEventListener('click', () => openGoalFormModal());
@@ -130,6 +136,7 @@ export function renderSeedsView(container, navigate) {
 
   container.querySelector('#seed-search')?.addEventListener('input', (e) => {
     viewFilters.search = e.target.value;
+    store.trackSeedsAction('filter_used');
     renderSeedsView(container, navigate);
     const input = container.querySelector('#seed-search');
     if (input) {
@@ -139,14 +146,17 @@ export function renderSeedsView(container, navigate) {
   });
   container.querySelector('#seed-status')?.addEventListener('change', (e) => {
     viewFilters.status = e.target.value;
+    store.trackSeedsAction('filter_used');
     renderSeedsView(container, navigate);
   });
   container.querySelector('#seed-category')?.addEventListener('change', (e) => {
     viewFilters.category = e.target.value;
+    store.trackSeedsAction('filter_used');
     renderSeedsView(container, navigate);
   });
   container.querySelector('#seed-sort')?.addEventListener('change', (e) => {
     viewFilters.sortBy = e.target.value;
+    store.trackSeedsAction('filter_used');
     renderSeedsView(container, navigate);
   });
 
@@ -184,6 +194,7 @@ export function renderSeedsView(container, navigate) {
   container.querySelectorAll('[data-task-complete]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const id = btn.getAttribute('data-task-complete');
+      store.trackSeedsAction('task_completed');
       const { unlockedPlants } = store.completeTask(id, 'manual');
       if (unlockedPlants.length > 0) {
         showToast(`Tarea completada (manual). ¡Desbloqueaste: ${unlockedPlants.map((p) => p.name).join(', ')}!`);

@@ -76,7 +76,7 @@ class FocusTimerEngine {
     };
   }
 
-  startSession({ taskId, plannedMinutes, targetSpeciesId, configStartedAtMs }) {
+  startSession({ taskId, plannedMinutes, targetSpeciesId, configStartedAtMs, errorCount = 0 }) {
     const now = Date.now();
     const sessionId = generateId('sess');
     const plannedSeconds = Math.max(60, Math.round(plannedMinutes * 60));
@@ -94,7 +94,7 @@ class FocusTimerEngine {
       endedAtMs: null,
       status: 'running',
       configSeconds,
-      errorCount: 0,
+      errorCount: Number(errorCount) || 0,
     };
 
     store.setActiveTimer(timerObj);

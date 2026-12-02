@@ -259,6 +259,89 @@ class SupabaseSyncService {
     );
   }
 
+  async publishSnippetRun(run) {
+    if (!this.client) return { ok: false, reason: 'no_client' };
+    try {
+      const payload = {
+        session_id: run.session_id,
+        snippet_type: run.snippet_type,
+        snippet_version: run.snippet_version || 'v1.0.0',
+        experiment_id: run.experiment_id,
+        participant_code: String(run.participant_code || 'P-001').trim().slice(0, 32),
+        status: run.status,
+        config_seconds: Math.max(0, Math.round(run.config_seconds || 0)),
+        planned_seconds: Math.max(0, Math.round(run.planned_seconds || 0)),
+        actual_seconds: Math.max(0, Math.round(run.actual_seconds || 0)),
+        error_count: Math.max(0, Math.round(run.error_count || 0)),
+        tasks_completed: Math.max(0, Math.round(run.tasks_completed || 0)),
+        tasks_assigned: Math.max(0, Math.round(run.tasks_assigned || 0)),
+        steps_correct_pct: Math.min(100, Math.max(0, Number(run.steps_correct_pct || 0))),
+        task_completed: Boolean(run.task_completed),
+        incident_note: String(run.incident_note || ''),
+        metrics: run.metrics || {},
+      };
+      const { error } = await this.client.from('snippet_experiment_runs').insert(payload);
+      if (error && !String(error.message || '').toLowerCase().includes('duplicate')) {
+        console.warn('Error publicando snippet_experiment_runs:', error.message);
+        return { ok: false, reason: error.message };
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, reason: err?.message || 'error' };
+    }
+  }
+
+  async fetchSnippetRuns(snippetType) {
+    if (!this.client) return { ok: false, data: [] };
+    try {
+      const { data, error } = await this.client
+        .from('snippet_experiment_runs')
+        .select('*')
+        .eq('snippet_type', snippetType)
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (error) {
+        console.warn('Error consultando snippet_experiment_runs:', error.message);
+        return { ok: false, data: [] };
+      }
+      return { ok: true, data: data || [] };
+    } catch {
+      return { ok: false, data: [] };
+    }
+  }
+
+  subscribeSnippetRuns(snippetType, onInsert) {
+    if (!this.client || typeof this.client.channel !== 'function') return null;
+    try {
+      const channel = this.client
+        .channel(`snippet-runs-${snippetType}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'snippet_experiment_runs',
+            filter: `snippet_type=eq.${snippetType}`,
+          },
+          (payload) => {
+            if (typeof onInsert === 'function' && payload?.new) {
+              onInsert(payload.new);
+            }
+          }
+        )
+        .subscribe();
+      return () => {
+        try {
+          this.client.removeChannel(channel);
+        } catch {
+          // ignore cleanup failure
+        }
+      };
+    } catch {
+      return null;
+    }
+  }
+
   openAuthModal() {
     if (!this.client) {
       showToast('El SDK de Supabase no está disponible sin conexión.', 'error');

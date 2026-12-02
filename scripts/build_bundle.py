@@ -12,6 +12,7 @@ ORDER = [
     "js/store.js",
     "js/timer.js",
     "js/views/garden.js",
+    "js/views/experiment-panel.js",
     "js/views/seeds.js",
     "js/views/greenhouse.js",
     "js/views/herbarium.js",
@@ -21,7 +22,7 @@ ORDER = [
 ]
 
 IMPORT_RE = re.compile(r"^\s*import\s+[\s\S]*?from\s+['\"][^'\"]+['\"]\s*;\s*\n?", re.MULTILINE)
-EXPORT_KW_RE = re.compile(r"^export\s+(?=(const|let|var|function|class)\b)", re.MULTILINE)
+EXPORT_KW_RE = re.compile(r"^export\s+(?=(async\s+function|const|let|var|function|class)\b)", re.MULTILINE)
 
 
 def strip_module_syntax(source: str) -> str:

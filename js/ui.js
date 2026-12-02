@@ -129,6 +129,7 @@ export function openGoalFormModal(existingGoal = null, onSaved = null) {
       if (!title) {
         errEl.textContent = 'Por favor escribe un nombre para tu objetivo.';
         errEl.classList.remove('hidden');
+        store.trackSeedsAction('error');
         return;
       }
 
@@ -136,6 +137,7 @@ export function openGoalFormModal(existingGoal = null, onSaved = null) {
         const saved = isEdit
           ? store.updateGoal(existingGoal.id, { title, description, category, target_date })
           : store.createGoal({ title, description, category, target_date });
+        if (!isEdit) store.trackSeedsAction('goal_created');
         close();
         showToast(isEdit ? 'Objetivo actualizado.' : 'Semilla de objetivo creada.');
         if (onSaved) onSaved(saved);
@@ -219,6 +221,7 @@ export function openTaskFormModal({ existingTask = null, defaultGoalId = null, o
       if (!title) {
         errEl.textContent = 'El nombre de la tarea es obligatorio.';
         errEl.classList.remove('hidden');
+        store.trackSeedsAction('error');
         return;
       }
 
@@ -226,6 +229,7 @@ export function openTaskFormModal({ existingTask = null, defaultGoalId = null, o
         const saved = isEdit
           ? store.updateTask(existingTask.id, { title, goal_id, description, priority, estimated_minutes, due_date })
           : store.createTask({ title, goal_id, description, priority, estimated_minutes, due_date });
+        if (!isEdit) store.trackSeedsAction('task_created');
         close();
         showToast(isEdit ? 'Tarea actualizada.' : 'Tarea agregada a tus semillas.');
         if (onSaved) onSaved(saved);

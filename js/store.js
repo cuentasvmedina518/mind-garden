@@ -114,6 +114,8 @@ function createInitialState() {
     study_sessions: [],
     experiment_events: [],
     experiment_reports: [],
+    snippet_runs: [],
+    active_seeds_experiment: null,
     rewarded_session_ids: [],
     rewarded_task_ids: [],
     active_timer: null,
@@ -593,6 +595,165 @@ class MindGardenStore {
     if (report) supabaseSync.upsertReport(report).catch(() => {});
 
     return { unlockedPlants };
+  }
+
+  // ---------- Snippet Experiment Runs (Semillas e Invernadero) ----------
+  setParticipantCode(code) {
+    const clean = String(code || '').trim().slice(0, 32);
+    if (!clean) return;
+    this.state.profile.participant_code = clean;
+    this.save();
+    supabaseSync.upsertProfile(this.state.profile, this.state.settings).catch(() => {});
+  }
+
+  startSeedsExperiment(participantCode) {
+    if (participantCode) {
+      this.state.profile.participant_code = String(participantCode).trim().slice(0, 32) || this.state.profile.participant_code;
+    }
+    const sessionId = generateId('seeds');
+    const nowMs = Date.now();
+    this.state.active_seeds_experiment = {
+      session_id: sessionId,
+      participant_code: this.state.profile.participant_code || 'P-001',
+      started_at_ms: nowMs,
+      started_at: new Date(nowMs).toISOString(),
+      goals_created: 0,
+      tasks_created: 0,
+      tasks_completed: 0,
+      filters_used: 0,
+      error_count: 0,
+      instructions_viewed: false,
+    };
+    this.save();
+    this.logExperimentEvent({
+      session_id: sessionId,
+      event_type: 'experiment_opened',
+      metadata: { snippet: 'semillas' },
+    });
+    return this.state.active_seeds_experiment;
+  }
+
+  trackSeedsAction(actionType) {
+    const exp = this.state.active_seeds_experiment;
+    if (!exp) return;
+    if (actionType === 'goal_created') exp.goals_created += 1;
+    else if (actionType === 'task_created') exp.tasks_created += 1;
+    else if (actionType === 'task_completed') exp.tasks_completed += 1;
+    else if (actionType === 'filter_used') exp.filters_used += 1;
+    else if (actionType === 'instructions_viewed') exp.instructions_viewed = true;
+    else if (actionType === 'error') exp.error_count += 1;
+    this.save(true);
+  }
+
+  finishSeedsExperiment(status = 'completed') {
+    const exp = this.state.active_seeds_experiment;
+    if (!exp) return null;
+
+    const nowMs = Date.now();
+    const actualSeconds = Math.max(1, Math.round((nowMs - exp.started_at_ms) / 1000));
+    const stepsCompleted =
+      1 + // inició sesión de prueba
+      (exp.goals_created > 0 ? 1 : 0) +
+      (exp.tasks_created > 0 ? 1 : 0) +
+      (exp.tasks_completed > 0 || exp.filters_used > 0 ? 1 : 0);
+    const stepsPct = status === 'cancelled' ? 0 : Math.round((stepsCompleted / 4) * 100);
+    const allDone = exp.goals_created > 0 && exp.tasks_created > 0 && (exp.tasks_completed > 0 || exp.filters_used > 0);
+
+    const incidentParts = [];
+    if (status === 'cancelled') incidentParts.push('Prueba cancelada por el participante');
+    else if (!allDone) incidentParts.push('Faltó completar alguno de los 4 pasos requeridos');
+    if (exp.error_count > 0) incidentParts.push(`${exp.error_count} error(es) de captura`);
+
+    const run = {
+      session_id: exp.session_id,
+      snippet_type: 'semillas',
+      snippet_version: SNIPPET_VERSION,
+      experiment_id: 'exp-semillas-iup',
+      participant_code: exp.participant_code || this.state.profile.participant_code || 'P-001',
+      status: status === 'cancelled' ? 'cancelled' : allDone ? 'completed' : 'incomplete',
+      config_seconds: 0,
+      planned_seconds: 0,
+      actual_seconds: actualSeconds,
+      error_count: exp.error_count,
+      tasks_completed: exp.tasks_completed,
+      tasks_assigned: Math.max(1, exp.tasks_created),
+      steps_correct_pct: stepsPct,
+      task_completed: exp.tasks_completed > 0,
+      incident_note: incidentParts.join(' · ') || 'Sin incidencias',
+      metrics: {
+        goals_created: exp.goals_created,
+        tasks_created: exp.tasks_created,
+        filters_used: exp.filters_used,
+      },
+      created_at: new Date(nowMs).toISOString(),
+    };
+
+    this.state.snippet_runs.unshift(run);
+    this.state.active_seeds_experiment = null;
+    this.save();
+
+    this.logExperimentEvent({
+      session_id: run.session_id,
+      event_type: 'experiment_finished',
+      metadata: { snippet: 'semillas', status: run.status, actualSeconds },
+    });
+    supabaseSync.publishSnippetRun(run).catch(() => {});
+    return run;
+  }
+
+  publishInvernaderoRun(sessionId, overrideStatus = null) {
+    const existing = this.state.snippet_runs.find((r) => r.session_id === sessionId);
+    if (existing) return existing;
+
+    const session = this.state.study_sessions.find((s) => s.id === sessionId);
+    if (!session) return null;
+    const report = this.state.experiment_reports.find((r) => r.session_id === sessionId);
+
+    const status = overrideStatus || (session.status === 'completed' ? 'completed' : 'cancelled');
+    const errorCount = report?.metrics?.error_count ?? session.error_count ?? 0;
+    const isCompleted = status === 'completed';
+
+    // 4 pasos clave en Invernadero: configurar, iniciar/ejecutar, finalizar sin cancelar, registrar respuesta tarea
+    const stepsCorrect = isCompleted
+      ? 3 + (session.task_completed ? 1 : 0)
+      : 1;
+    const stepsPct = isCompleted ? Math.round((stepsCorrect / 4) * 100) : 25;
+
+    const incidentParts = [];
+    if (!isCompleted) incidentParts.push('Sesión cancelada antes de finalizar');
+    if (errorCount > 0) incidentParts.push(`${errorCount} error(es) operativos`);
+    if (isCompleted && session.actual_seconds < 600) {
+      incidentParts.push('Duración menor a 10 min recomendados en protocolo');
+    }
+
+    const run = {
+      session_id: session.id,
+      snippet_type: 'invernadero',
+      snippet_version: session.snippet_version || SNIPPET_VERSION,
+      experiment_id: session.experiment_id || EXPERIMENT_ID,
+      participant_code: report?.participant_code || this.state.profile.participant_code || 'P-001',
+      status,
+      config_seconds: session.config_seconds || 0,
+      planned_seconds: session.planned_seconds || 0,
+      actual_seconds: session.actual_seconds || 0,
+      error_count: errorCount,
+      tasks_completed: session.task_completed ? 1 : 0,
+      tasks_assigned: 1,
+      steps_correct_pct: stepsPct,
+      task_completed: Boolean(session.task_completed),
+      incident_note: incidentParts.join(' · ') || 'Sin incidencias',
+      metrics: {
+        task_title: report?.metrics?.task_title || 'Tarea',
+        deviation_seconds: (session.actual_seconds || 0) - (session.planned_seconds || 0),
+        completion_rate: isCompleted ? 100 : 0,
+      },
+      created_at: session.ended_at || session.created_at || new Date().toISOString(),
+    };
+
+    this.state.snippet_runs.unshift(run);
+    this.save();
+    supabaseSync.publishSnippetRun(run).catch(() => {});
+    return run;
   }
 
   // ---------- Real Metrics Calculator (No Fake Data) ----------
